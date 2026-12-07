@@ -19,4 +19,6 @@ export default defineConfig({
 
 export default defineConfig(({ mode }) => ({
   base: '/screenshot-perfect/',
+  
   // ...keep the rest of your existing code here
+  
