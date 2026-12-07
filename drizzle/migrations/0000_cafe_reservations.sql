@@ -1,0 +1,22 @@
+CREATE TYPE public.app_role AS ENUM ('admin');
+CREATE TABLE public.user_roles (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL, role public.app_role NOT NULL, UNIQUE(user_id,role));
+GRANT SELECT ON public.user_roles TO authenticated; GRANT ALL ON public.user_roles TO service_role;
+ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_role ON public.user_roles FOR SELECT TO authenticated USING(user_id=auth.uid());
+CREATE FUNCTION public.has_role(_user_id uuid,_role public.app_role) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_user_id AND role=_role) $$;
+REVOKE ALL ON FUNCTION public.has_role(uuid,public.app_role) FROM PUBLIC,anon; GRANT EXECUTE ON FUNCTION public.has_role(uuid,public.app_role) TO authenticated,service_role;
+CREATE TABLE public.reservations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), reference text NOT NULL UNIQUE DEFAULT ('CC-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,12))), name text NOT NULL, phone text NOT NULL, email text, reservation_date date NOT NULL, reservation_time time NOT NULL, guests integer NOT NULL CHECK(guests>0), requests text, status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')), created_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT,UPDATE ON public.reservations TO authenticated; GRANT ALL ON public.reservations TO service_role;
+ALTER TABLE public.reservations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY admin_read ON public.reservations FOR SELECT TO authenticated USING(public.has_role(auth.uid(),'admin'));
+CREATE POLICY admin_update ON public.reservations FOR UPDATE TO authenticated USING(public.has_role(auth.uid(),'admin')) WITH CHECK(public.has_role(auth.uid(),'admin'));
+CREATE UNIQUE INDEX no_duplicate_active_booking ON public.reservations(phone,reservation_date,reservation_time) WHERE status IN ('pending','approved');
+CREATE FUNCTION public.submit_reservation(p_name text,p_phone text,p_email text,p_date date,p_time time,p_guests integer,p_requests text) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE booking_ref text; BEGIN
+IF length(trim(p_name))<2 OR length(p_name)>100 OR p_phone !~ '^[6-9][0-9]{9}$' OR p_guests<1 OR length(coalesce(p_requests,''))>1000 THEN RAISE EXCEPTION 'Please check your reservation details.'; END IF;
+IF (p_date+p_time) AT TIME ZONE 'Asia/Kolkata' <= now() THEN RAISE EXCEPTION 'Please choose a future date and time.'; END IF;
+IF p_email IS NOT NULL AND p_email<>'' AND (p_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' OR length(p_email)>254) THEN RAISE EXCEPTION 'Please enter a valid email.'; END IF;
+IF (SELECT count(*) FROM public.reservations WHERE phone=p_phone AND created_at>now()-interval '1 hour')>=5 THEN RAISE EXCEPTION 'Please contact the cafe for additional requests.'; END IF;
+INSERT INTO public.reservations(name,phone,email,reservation_date,reservation_time,guests,requests) VALUES(trim(p_name),p_phone,nullif(p_email,''),p_date,p_time,p_guests,nullif(p_requests,'')) RETURNING reference INTO booking_ref; RETURN booking_ref;
+EXCEPTION WHEN unique_violation THEN RAISE EXCEPTION 'A request already exists for this mobile number, date and time.'; END $$;
+REVOKE ALL ON FUNCTION public.submit_reservation(text,text,text,date,time,integer,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.submit_reservation(text,text,text,date,time,integer,text) TO anon,authenticated,service_role;

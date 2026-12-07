@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,4 +28,13 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
+
+## Application architecture
+
+- Keep café facts, menu data, photo pointers and leaf metadata helpers in the browser-safe café module so every page stays consistent.
+- Render public pages through the shared café layout and use semantic editorial tokens from the global stylesheet.
+- Submit reservations through a validated public server function calling the narrow database RPC; never expose visitor booking rows to anonymous clients.
+- Keep administrator roles in protected user_roles rows and enforce booking read/update permissions with RLS; sign-in alone must never confer administrator privileges.
+- New requests are always pending, with an active phone/date/time unique index to prevent duplicate submissions.
