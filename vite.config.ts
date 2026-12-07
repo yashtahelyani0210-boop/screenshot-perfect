@@ -19,6 +19,17 @@ export default defineConfig({
 
 export default defineConfig(({ mode }) => ({
   base: '/screenshot-perfect/',
+  server: {
+    host: "::",
+    port: 8080,
+  },
+  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "./src"),
+    },
+  },
+}));
   
   // ...keep the rest of your existing code here
   
