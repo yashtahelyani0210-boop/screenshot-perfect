@@ -16,3 +16,7 @@ export default defineConfig({
     server: { entry: "server" },
   },
 });
+
+export default defineConfig(({ mode }) => ({
+  base: '/screenshot-perfect/',
+  // ...keep the rest of your existing code here
